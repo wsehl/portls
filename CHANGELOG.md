@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.5.0](https://github.com/wsehl/portls/compare/v0.4.1...v0.5.0) (2026-12-15)
+
+
+### Features
+
+* add an agent skill installable with npx skills ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+* hide listeners running from the home directory ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+* hide more listeners via ~/.config/pls/config.json ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+* hide well-known apps and system services by default ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+* match targets by process name and show details with --long ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+
+
+### Code Refactoring
+
+* follow Effect namespace import, service and error conventions ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+
+
+### Build System
+
+* adopt @cloudflare/oxlint-config ([4379b1f](https://github.com/wsehl/portls/commit/4379b1f43513f6e4f9adc93c3140ec7329ca99c2))
+
 ## [0.4.1](https://github.com/wsehl/portls/compare/v0.4.0...v0.4.1) (2026-11-25)
 
 
