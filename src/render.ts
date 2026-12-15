@@ -24,7 +24,7 @@ type Paint = (style: Style, text: string) => string;
 const makePaint =
   (color: boolean): Paint =>
   (style, text) =>
-    color ? `\x1b[${ansiCodes[style]}m${text}\x1b[0m` : text;
+    color ? `\u001b[${ansiCodes[style]}m${text}\u001b[0m` : text;
 
 const launcherStyles: Record<LauncherKind, Style> = {
   agent: "magenta",
@@ -191,7 +191,12 @@ export const renderTable = (
 
   if (listeners.length === 0) {
     return [
-      paint("dim", "Nothing is listening on any TCP port."),
+      paint(
+        "dim",
+        hiddenCount > 0
+          ? "No dev servers listening."
+          : "Nothing is listening on any TCP port.",
+      ),
       ...footer,
     ].join("\n");
   }

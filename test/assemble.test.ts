@@ -43,7 +43,7 @@ describe("assemble", () => {
       listeners.map((listener) => [listener.port, listener.addresses]),
       [
         [Port.make(5173), ["127.0.0.1", "::1"]],
-        [Port.make(24678), ["*"]],
+        [Port.make(24_678), ["*"]],
       ],
     );
   });

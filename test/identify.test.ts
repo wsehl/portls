@@ -86,7 +86,7 @@ describe("detectLauncher", () => {
       },
       {
         label: "Claude Code",
-        pid: Pid.make(88521),
+        pid: Pid.make(88_521),
         session: "abc-123",
       },
     );

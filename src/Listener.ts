@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** A process id. Branded so a port can never be passed where a pid is expected (e.g. to `kill`). */
 export const Pid = Schema.Int.pipe(Schema.brand("Pid"));

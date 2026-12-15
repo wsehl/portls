@@ -5,15 +5,15 @@ import {
   labelFor,
   shortName,
 } from "./identify.ts";
-import { Ancestor, Launcher, Listener, type Pid } from "./Listener.ts";
+import { Ancestor, Launcher, Listener } from "./Listener.ts";
+import type { Pid } from "./Listener.ts";
 import {
-  type ProcessInfo,
-  type Socket,
   parseCwds,
   parseEnvironments,
   parseProcesses,
   parseSockets,
 } from "./parse.ts";
+import type { ProcessInfo, Socket } from "./parse.ts";
 
 /** Raw output of the discovery commands, kept apart from running them so assembly is pure and testable. */
 export interface Snapshot {
@@ -108,6 +108,7 @@ const withLiveness = (
     launcherProcess !== undefined &&
     isLauncherProcess(launcher.label, launcherProcess.command);
 
+  // oxlint-disable-next-line typescript/no-misused-spread -- copies the fields into a new instance; the prototype comes from `new`
   return alive ? launcher : new Launcher({ ...launcher, running: false });
 };
 

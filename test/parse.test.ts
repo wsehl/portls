@@ -52,7 +52,7 @@ describe("parseElapsed", () => {
     ["00:03", 3],
     ["21:01", 21 * 60 + 1],
     ["04:56:28", 4 * 3600 + 56 * 60 + 28],
-    ["02-07:08:53", 2 * 86400 + 7 * 3600 + 8 * 60 + 53],
+    ["02-07:08:53", 2 * 86_400 + 7 * 3600 + 8 * 60 + 53],
   ] as const)("%s → %i seconds", (etime, seconds) => {
     assert.strictEqual(parseElapsed(etime), seconds);
   });

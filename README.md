@@ -2,7 +2,7 @@
 
 See what's listening on your ports, where it runs, and **which agent started it**.
 
-```
+```console
 $ pls
 PORT  PID    PROCESS  VIA                          UP      DIRECTORY
 3000  26235  tsx      Claude Code (session ended)  1d 2h   ~/Code/acme/apps/server
@@ -31,16 +31,46 @@ pnpm install -g @wsehl/pls
 
 ## Usage
 
-| Command                   |                                                                              |
-| ------------------------- | ---------------------------------------------------------------------------- |
-| `pls`                     | Listening TCP ports, hiding GUI apps/system daemons (those running from `/`) |
-| `pls --all`               | Everything                                                                   |
-| `pls <port...>`           | Full details for specific ports                                              |
-| `pls --json`              | Machine-readable output                                                      |
-| `pls --dir <path>`        | Only listeners whose directory contains that path, e.g. `circles`            |
-| `pls kill [-f] <port...>` | Stop whatever listens on those ports                                         |
-| `pls kill [-f] <dir...>`  | Stop everything `pls <dir...>` lists; ports and dirs can be mixed            |
-| `pls --completions zsh`   | Shell completions                                                            |
+| Command                      |                                                                       |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `pls`                        | Listening TCP ports, hiding system services and apps (see below)      |
+| `pls --all`                  | Everything                                                            |
+| `pls <port...>`              | Full details for specific ports                                       |
+| `pls <name\|dir...>`         | Listeners whose process is called that, or that run under a directory |
+| `pls -l [targets...]`        | Full details for everything listed                                    |
+| `pls --json`                 | Machine-readable output                                               |
+| `pls kill [-f] <targets...>` | Stop everything `pls <targets...>` lists (SIGTERM; `-f` for SIGKILL)  |
+| `pls --completions zsh`      | Shell completions                                                     |
+
+Targets can be mixed. A number is a port; anything else matches the process name as whole words, ignoring case (`orbstack` matches `OrbStack Helper`, `web` never matches `webpack`), or whole directory segments (`circles` matches `~/Code/circles/apps/web`, not `~/Code/circles-old`). Explicit targets are never hidden.
+
+### What's hidden
+
+Without targets, `pls` leaves out listeners that are not dev servers:
+
+- processes running from `/` or your home directory, which is where launchd starts GUI apps and daemons;
+- well-known apps and system services, e.g. AirPlay Receiver, Raycast, Spotify, editor extension hosts (the full list is `builtInHidden` in [`src/select.ts`](src/select.ts));
+- anything listed in your config.
+
+The footer says how many were hidden; `--all` shows them.
+
+### Config
+
+Optional, at `$XDG_CONFIG_HOME/pls/config.json` (default `~/.config/pls/config.json`):
+
+```json
+{ "hide": [32222, "helium", "~/Code/legacy"] }
+```
+
+`hide` entries are read exactly like targets: ports, process names or directories, added to the built-in list. Unknown keys and invalid entries are errors.
+
+## Agent skill
+
+A minimal skill teaches coding agents to use `pls` for finding and stopping the servers they started:
+
+```sh
+npx skills add wsehl/portls -g
+```
 
 ## How it works
 

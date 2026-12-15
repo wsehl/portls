@@ -1,32 +1,55 @@
 #!/usr/bin/env node
-import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import {
-  Config,
-  Console,
-  Effect,
-  Layer,
-  Option,
-  Stdio,
-  Terminal,
-} from "effect";
-import { Argument, CliError, Command, Flag } from "effect/cli";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Argument from "effect/cli/Argument";
+import * as CliError from "effect/cli/CliError";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as Config from "effect/Config";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stdio from "effect/Stdio";
+import * as Terminal from "effect/Terminal";
 
 import packageJson from "../package.json" with { type: "json" };
-import { PortScanner, type ScanError } from "./PortScanner.ts";
-import { type RenderOptions, renderDetail, renderTable } from "./render.ts";
+import type { Listener } from "./Listener.ts";
+import * as PortScanner from "./PortScanner.ts";
+import { renderDetail, renderTable } from "./render.ts";
+import type { RenderOptions } from "./render.ts";
 import {
-  type Target,
+  builtInHidden,
   describeTargets,
+  isBackgroundListener,
   parseTarget,
   selectListeners,
 } from "./select.ts";
+import type { Target } from "./select.ts";
+import * as UserConfig from "./UserConfig.ts";
 
-const toUserError = (error: ScanError) =>
-  new CliError.UserError({ cause: error, userMessage: error.message });
+type Failure =
+  | PortScanner.CommandError
+  | PortScanner.SignalError
+  | UserConfig.ConfigReadError
+  | UserConfig.InvalidConfigError
+  | Config.ConfigError;
 
-const scanListeners = PortScanner.use((scanner) => scanner.listeners).pipe(
-  Effect.mapError(toUserError),
-);
+/** Every failure's message is meant for the user; an invalid config also says what is wrong with it. */
+const toUserError = (error: Failure) =>
+  new CliError.UserError({
+    cause: error,
+    userMessage:
+      error._tag === "InvalidConfigError"
+        ? `${error.message}:\n${error.cause instanceof Error ? error.cause.message : String(error.cause)}`
+        : error.message,
+  });
+
+const scanListeners = Effect.fn("scanListeners")(function* () {
+  const scanner = yield* PortScanner.PortScanner;
+
+  return yield* scanner.listeners.pipe(Effect.mapError(toUserError));
+});
 
 const nothingListening = (targets: ReadonlyArray<Target>) =>
   new CliError.UserError({
@@ -34,11 +57,13 @@ const nothingListening = (targets: ReadonlyArray<Target>) =>
     userMessage: `Nothing is listening ${describeTargets(targets)}`,
   });
 
+const homeDirectory = Config.String("HOME").pipe(Config.withDefault(""));
+
 /** Colour and truncation only make sense on an interactive terminal. Honours https://no-color.org. */
-const renderOptions = Effect.gen(function* () {
+const renderOptions = Effect.fn("renderOptions")(function* () {
   const isTerminal = yield* Stdio.Stdio.use((stdio) => stdio.stdoutIsTerminal);
   const noColor = yield* Config.String("NO_COLOR").pipe(Config.option);
-  const home = yield* Config.String("HOME").pipe(Config.withDefault(""));
+  const home = yield* homeDirectory;
   const width = isTerminal
     ? yield* Terminal.Terminal.use((terminal) => terminal.columns)
     : Infinity;
@@ -51,7 +76,7 @@ const renderOptions = Effect.gen(function* () {
 });
 
 const targetsArgument = (description: string) =>
-  Argument.String("port|dir").pipe(
+  Argument.String("port|name|dir").pipe(
     Argument.mapTryCatch(
       parseTarget,
       () => "Ports must be between 1 and 65535",
@@ -59,17 +84,50 @@ const targetsArgument = (description: string) =>
     Argument.withDescription(description),
   );
 
+/**
+ * Targets select explicitly and never hide anything. Without them, background
+ * listeners (system, apps, config `hide`) are left out unless `all`.
+ */
+const selectForDisplay = Effect.fn("selectForDisplay")(function* (
+  listeners: ReadonlyArray<Listener>,
+  {
+    targets,
+    all,
+  }: { readonly targets: ReadonlyArray<Target>; readonly all: boolean },
+) {
+  if (targets.length > 0) {
+    return selectListeners(listeners, targets);
+  }
+
+  if (all) {
+    return listeners;
+  }
+
+  const config = yield* UserConfig.load().pipe(Effect.mapError(toUserError));
+  const rules = {
+    home: yield* homeDirectory,
+    hide: [...builtInHidden, ...config.hide],
+  };
+
+  return listeners.filter((listener) => !isBackgroundListener(listener, rules));
+});
+
 const pls = Command.make(
   "pls",
   {
     targets: targetsArgument(
-      "Ports (shown in full detail) or directories, e.g. `3000` or `circles`",
+      "Ports (shown in full detail), process names or directories, e.g. `3000`, `vite` or `circles`",
     ).pipe(Argument.variadic()),
     all: Flag.Boolean("all").pipe(
       Flag.withAlias("a"),
       Flag.withDescription(
-        "Include system services and GUI apps (those running from `/`)",
+        "Include system services, GUI apps and hidden apps (those running from `/` or `~`, or listed in the config)",
       ),
+      Flag.withDefault(false),
+    ),
+    long: Flag.Boolean("long").pipe(
+      Flag.withAlias("l"),
+      Flag.withDescription("Show full details for every listener"),
       Flag.withDefault(false),
     ),
     json: Flag.Boolean("json").pipe(
@@ -77,12 +135,9 @@ const pls = Command.make(
       Flag.withDefault(false),
     ),
   },
-  Effect.fn(function* ({ all, json, targets }) {
-    const listeners = yield* scanListeners;
-    const selected = selectListeners(listeners, {
-      targets,
-      includeSystem: all,
-    });
+  Effect.fn("pls")(function* ({ all, long, json, targets }) {
+    const listeners = yield* scanListeners();
+    const selected = yield* selectForDisplay(listeners, { targets, all });
 
     if (json) {
       return yield* Console.log(JSON.stringify(selected, null, 2));
@@ -92,10 +147,13 @@ const pls = Command.make(
       return yield* nothingListening(targets);
     }
 
-    const options = yield* renderOptions;
+    const options = yield* renderOptions();
 
-    // Asking for specific ports means wanting to inspect them; a directory can hold many servers.
-    if (targets.length > 0 && targets.every(({ _tag }) => _tag === "Port")) {
+    // Asking for specific ports means wanting to inspect them; a name or directory can match many servers.
+    const portsOnly =
+      targets.length > 0 && targets.every(({ _tag }) => _tag === "Port");
+
+    if (long || portsOnly) {
       return yield* Console.log(
         selected
           .map((listener) => renderDetail(listener, options))
@@ -129,6 +187,10 @@ const pls = Command.make(
       command: "pls circles",
       description: "List servers running anywhere under a `circles` directory",
     },
+    {
+      command: "pls -l vite",
+      description: "Show details for every `vite` server",
+    },
     { command: "pls --json", description: "Print listeners as JSON" },
   ]),
 );
@@ -137,7 +199,7 @@ const kill = Command.make(
   "kill",
   {
     targets: targetsArgument(
-      "Ports, or directories whose servers should all be stopped, e.g. `3000` or `circles`",
+      "Ports, or process names or directories whose servers should all be stopped, e.g. `3000`, `vite` or `circles`",
     ).pipe(Argument.variadic({ min: 1 })),
     force: Flag.Boolean("force").pipe(
       Flag.withAlias("f"),
@@ -145,14 +207,11 @@ const kill = Command.make(
       Flag.withDefault(false),
     ),
   },
-  Effect.fn(function* ({ force, targets }) {
-    const scanner = yield* PortScanner;
-    const listeners = yield* scanListeners;
+  Effect.fn("pls.kill")(function* ({ force, targets }) {
+    const scanner = yield* PortScanner.PortScanner;
+    const listeners = yield* scanListeners();
     // Same selection as `pls`, so `pls circles` previews exactly what `pls kill circles` stops.
-    const requested = selectListeners(listeners, {
-      targets,
-      includeSystem: false,
-    });
+    const requested = selectListeners(listeners, targets);
 
     // One process can listen on several of the requested ports; signal it only once.
     const processes = new Map(
@@ -178,7 +237,7 @@ const kill = Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    "Stop whatever is listening on the given port(s) or under a directory",
+    "Stop whatever is listening on the given port(s), by process name or under a directory",
   ),
   Command.withExamples([
     {

@@ -1,4 +1,5 @@
-import { type Ancestor, Launcher, type LauncherKind } from "./Listener.ts";
+import { Launcher } from "./Listener.ts";
+import type { Ancestor, LauncherKind } from "./Listener.ts";
 import { parsePid } from "./parse.ts";
 
 /**
@@ -7,7 +8,7 @@ import { parsePid } from "./parse.ts";
  */
 
 const escapeRegExp = (text: string): string =>
-  text.replaceAll(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  text.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
 
 /** `name` as the executable itself (`name …` or `/path/to/name …`), not inside some other path. */
 const executable = (name: string): RegExp =>
@@ -272,6 +273,7 @@ export const detectLauncher = (
     return fromTree;
   }
 
+  // oxlint-disable-next-line typescript/no-misused-spread -- copies the fields into a new instance; the prototype comes from `new`
   return new Launcher({ ...fromTree, session: fromEnvironment.session });
 };
 
